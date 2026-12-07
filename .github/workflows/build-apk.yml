@@ -1,0 +1,58 @@
+name: Build iRadio Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract iRadio project ZIP
+        run: |
+          ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          unzip -o "$ZIP_FILE" -x ".github/*"
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Capacitor dependencies
+        run: npm install
+
+      - name: Generate and configure Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          node scripts/configure-android.mjs
+          npx cap sync android
+
+      - name: Build Android APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/iRadio-Android.apk
+
+      - name: Upload iRadio-Android.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: iRadio-Android-APK
+          path: release-apk/iRadio-Android.apk
+          retention-days: 30
